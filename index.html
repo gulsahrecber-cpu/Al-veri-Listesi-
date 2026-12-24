@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Alışveriş">
+<meta name="theme-color" content="#16a34a">
+<title>Aile Alışveriş Listesi</title>
+<style>
+  :root{--yesil:#16a34a;--zemin:#f3f6f4;--kart:#fff;--yazi:#17211b;--soluk:#6b7a70;--cizgi:#dfe7e2}
+  @media (prefers-color-scheme:dark){:root{--zemin:#101512;--kart:#1b231e;--yazi:#eef4f0;--soluk:#9aaca0;--cizgi:#2c3830}}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,sans-serif;background:var(--zemin);color:var(--yazi);padding-bottom:90px}
+  header{background:var(--yesil);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;display:flex;justify-content:space-between;align-items:center}
+  header h1{font-size:20px}
+  #durum{font-size:12px;opacity:.9}
+  main{max-width:520px;margin:auto;padding:14px}
+  button,input{font:inherit;color:inherit}
+  input{width:100%;padding:12px;border:1px solid var(--cizgi);border-radius:12px;background:var(--kart);font-size:16px}
+  button{border:0;border-radius:12px;padding:11px 14px;background:var(--cizgi);cursor:pointer}
+  .ana{background:var(--yesil);color:#fff;font-weight:600}
+  .kart{background:var(--kart);border:1px solid var(--cizgi);border-radius:16px;padding:14px;margin-bottom:12px}
+  #gunluk{background:linear-gradient(135deg,#fde68a,#fdba74);color:#432006;border:0}
+  #ekle{display:grid;grid-template-columns:1fr 80px 50px;gap:8px;margin-bottom:10px}
+  #oneriler{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}
+  #oneriler button{white-space:nowrap;font-size:14px;padding:7px 12px}
+  .satir{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--cizgi)}
+  .satir:last-child{border:0}
+  .isaret{width:34px;height:34px;border-radius:50%;border:2px solid var(--yesil);background:none;flex:none;padding:0}
+  .alindi .isaret{background:var(--yesil);color:#fff}
+  .alindi .ad{text-decoration:line-through;color:var(--soluk)}
+  .bilgi{flex:1;min-width:0;overflow-wrap:anywhere}
+  small{color:var(--soluk);display:block;font-size:12px}
+  .sil{background:none;color:var(--soluk)}
+  nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--kart);border-top:1px solid var(--cizgi);padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;background:none;border-radius:0;padding:16px}
+  nav button.secili{color:var(--yesil);font-weight:700}
+  h2{font-size:16px;margin-bottom:10px}
+  .cubuk{height:10px;border-radius:5px;background:var(--yesil);margin:4px 0 12px}
+  .perde{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+  .pencere{background:var(--kart);border-radius:20px;padding:20px;width:100%;max-width:400px;max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px}
+  #bildirim{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:9;text-align:center;width:max-content;max-width:90%}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<header>
+  <div><h1>🛒 Aile Listesi</h1><div id="durum"></div></div>
+  <button id="ayarBtn" aria-label="Ayarlar">⚙️</button>
+</header>
+
+<main>
+  <section id="listeSayfa">
+    <div class="kart" id="gunluk"></div>
+    <form id="ekle">
+      <input id="urun" placeholder="Ne lazım?" maxlength="40" required>
+      <input id="adet" placeholder="Adet" maxlength="12">
+      <button class="ana" aria-label="Ekle">＋</button>
+    </form>
+    <div id="oneriler"></div>
+    <div class="kart" id="liste"></div>
+    <button id="temizle" style="width:100%">🧹 Alınanları listeden kaldır</button>
+  </section>
+  <section id="raporSayfa" hidden></section>
+</main>
+
+<nav>
+  <button data-sayfa="liste" class="secili">📝 Liste</button>
+  <button data-sayfa="rapor">🏆 Raporlar</button>
+</nav>
+
+<div class="perde" id="ayarlar" hidden>
+  <form class="pencere" id="ayarForm">
+    <h2>⚙️ Ayarlar</h2>
+    <label>Adın <input id="isim" maxlength="20" required placeholder="Örn. Anne"></label>
+    <label>Firebase veritabanı adresi <input id="db" type="url" placeholder="https://...firebaseio.com"></label>
+    <label>Aile kodu (gizli tut) <input id="kod" minlength="20" maxlength="40" pattern="[A-Za-z0-9]+" required></label>
+    <small>Adres boşsa liste sadece bu telefonda kalır.</small>
+    <button class="ana">Kaydet</button>
+    <button type="button" id="davet">📨 Aile davet bağlantısını paylaş</button>
+    <button type="button" id="kapat">Kapat</button>
+  </form>
+</div>
+
+<div class="perde" id="bulten" hidden>
+  <div class="pencere">
+    <h2>📰 Günün Alışveriş Bülteni</h2>
+    <div id="bultenYazi"></div>
+    <button class="ana" id="bultenKapat">Harika! 🎉</button>
+  </div>
+</div>
+
+<div id="bildirim" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const oku = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
+const yaz = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const yeniId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const temiz = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const anahtar = s => String(s).trim().toLocaleLowerCase('tr-TR');
+const bugun = () => new Date().toLocaleDateString('sv');
+const rastgeleKod = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+
+/* ---------- Ayarlar ---------- */
+const bag = new URLSearchParams(location.hash.slice(1));
+const ayar = oku('ayar', {});
+if (bag.get('db')) ayar.db = bag.get('db');
+if (bag.get('kod')) ayar.kod = bag.get('kod');
+ayar.kod ||= rastgeleKod();
+ayar.db = (ayar.db || '').trim().replace(/\/+$/, '');
+yaz('ayar', ayar);
+const bulut = !!ayar.db;
+const kok = bulut ? `${ayar.db}/aileler/${ayar.kod}` : '';
+const adresiGuncelle = () => {
+  if (bulut) history.replaceState(null, '', '#' + new URLSearchParams({ db: ayar.db, kod: ayar.kod }));
+};
+adresiGuncelle();
+
+/* ---------- Veri ---------- */
+let veri = oku('veri', {});
+let kuyruk = oku('kuyruk', []);
+const eskiHedef = oku('hedef', '');
+if (eskiHedef !== kok) {
+  if (!eskiHedef && kok) {            // yerel listeyi buluta taşı
+    const tasi = {};
+    for (const bolum of ['liste', 'gecmis'])
+      for (const [id, v] of Object.entries(veri[bolum] || {})) tasi[`${bolum}/${id}`] = v;
+    if (Object.keys(tasi).length) kuyruk = [tasi];
+  } else { veri = {}; kuyruk = []; }
+  yaz('veri', veri); yaz('kuyruk', kuyruk); yaz('hedef', kok);
+}
+
+function uygula(yol, deger) {
+  const p = yol.split('/').filter(Boolean);
+  if (!p.length) { veri = deger || {}; return; }
+  let o = veri;
+  for (const k of p.slice(0, -1)) o = o[k] ??= {};
+  if (deger === null) delete o[p.at(-1)]; else o[p.at(-1)] = deger;
+}
+const cokluUygula = (degisiklik, onEk = '') =>
+  Object.entries(degisiklik).forEach(([k, v]) => uygula(`${onEk}/${k}`, v));
+
+function degistir(degisiklik) {
+  cokluUygula(degisiklik);
+  if (bulut) { kuyruk.push(degisiklik); yaz('kuyruk', kuyruk); gonder(); }
+  yaz('veri', veri);
+  ciz();
+}
+
+let gonderiliyor = false;
+async function gonder() {
+  if (gonderiliyor || !bulut) return;
+  gonderiliyor = true;
+  try {
+    while (kuyruk.length) {
+      const c = await fetch(kok + '.json', { method: 'PATCH', body: JSON.stringify(kuyruk[0]) });
+      if (!c.ok) { bildir('Kaydedilemedi. Firebase kurallarını kontrol et.'); break; }
+      kuyruk.shift(); yaz('kuyruk', kuyruk);
+    }
+  } catch { /* internet yok, sonra tekrar denenecek */ }
+  gonderiliyor = false;
+}
+
+function baglan() {
+  if (!bulut) { $('durum').textContent = '📱 Sadece bu telefonda'; gunlukKontrol(); return; }
+  $('durum').textContent = '⏳ Bağlanıyor...';
+  const akis = new EventSource(kok + '.json');
+  const al = birlestir => olay => {
+    const { path, data } = JSON.parse(olay.data);
+    if (birlestir) cokluUygula(data, path); else uygula(path, data);
+    kuyruk.forEach(d => cokluUygula(d));
+    yaz('veri', veri);
+    $('durum').textContent = '✅ Aileyle eşitlendi';
+    ciz(); gunlukKontrol(); gonder();
+  };
+  akis.addEventListener('put', al(false));
+  akis.addEventListener('patch', al(true));
+  akis.onerror = () => {
+    $('durum').textContent = akis.readyState === 2 ? '❌ Bağlanamadı, ayarları kontrol et' : '⚠️ Bağlantı bekleniyor';
+  };
+}
+
+/* ---------- İşlemler ---------- */
+const liste = () => Object.entries(veri.liste || {}).sort((a, b) => a[1].alindi - b[1].alindi || b[1].t - a[1].t);
+const gecmis = () => Object.values(veri.gecmis || {});
+
+function ekle(ad, adet = '') {
+  ad = ad.trim();
+  if (!ad) return;
+  if (liste().some(([, u]) => !u.alindi && anahtar(u.ad) === anahtar(ad))) return bildir(`${ad} zaten listede 😉`);
+  degistir({ [`liste/${yeniId()}`]: { ad, adet: adet.trim(), kim: ayar.isim || 'Biri', t: Date.now(), alindi: false } });
+}
+
+function isaretle(id) {
+  const u = veri.liste?.[id];
+  if (!u) return;
+  const alindi = !u.alindi;
+  degistir({
+    [`liste/${id}/alindi`]: alindi,
+    [`gecmis/${id}`]: alindi ? { ad: u.ad, kim: u.kim, alan: ayar.isim || 'Biri', t: Date.now() } : null
+  });
+}
+
+/* ---------- Raporlar ---------- */
+function say(kayitlar, alan) {
+  const m = {};
+  for (const k of kayitlar) {
+    const a = anahtar(k[alan]);
+    m[a] ??= { ad: k[alan], n: 0 };
+    m[a].n++;
+  }
+  return Object.values(m).sort((a, b) => b.n - a.n);
+}
+const sonGunler = gun => gecmis().filter(k => k.t > Date.now() - gun * 864e5);
+
+function eglenceliMesaj() {
+  const ay = sonGunler(30);
+  if (!ay.length) return '🕵️ Alışveriş dedektifi ipucu bekliyor! Aldıklarınızı işaretleyin, sırlarınızı ortaya çıkarayım.';
+  const u = say(ay, 'ad'), ilk = u[0], ad = `<b>${temiz(ilk.ad)}</b>`;
+  const ekleyen = say(ay, 'kim')[0], alan = say(ay, 'alan')[0];
+  const mesajlar = [
+    `👑 Evin kralı ${ad}! Son 30 günde ${ilk.n} kez alındı. Tahtı sağlam.`,
+    `📣 <b>${temiz(ekleyen.ad)}</b> istek şampiyonu: aldırdığı ürün sayısı ${ekleyen.n}. Alkışlar! 👏`,
+    `🦸 Poşet kahramanı <b>${temiz(alan.ad)}</b>! İşaretlediği ürün sayısı: ${alan.n}. Kollarına sağlık 💪`,
+    `🔍 Dedektif raporu: ${ad} yine sepette (${ilk.n} kez). Tesadüf mü? Sanmam.`,
+    u[1] ? `🥊 Büyük kapışma: ${ad} (${ilk.n}) ile <b>${temiz(u[1].ad)}</b> (${u[1].n}). Kim kazanacak?`
+         : `🌱 Şimdilik sahnede tek yıldız var: ${ad}.`,
+    `🧮 Son 7 günde ${sonGunler(7).length} ürün alındı. Buzdolabı selam söylüyor! 🧊`
+  ];
+  const g = new Date();
+  const gunNo = Math.floor(Date.UTC(g.getFullYear(), g.getMonth(), g.getDate()) / 864e5);
+  return mesajlar[gunNo % mesajlar.length];
+}
+
+function gunlukKontrol() {
+  if (!ayar.isim || !gecmis().length || oku('bultenGunu', '') === bugun()) return;
+  yaz('bultenGunu', bugun());
+  $('bultenYazi').innerHTML = eglenceliMesaj();
+  $('bulten').hidden = false;
+}
+
+function cubuklar(baslik, dizi) {
+  const madalya = ['🥇', '🥈', '🥉', '4.', '5.'];
+  return `<div class="kart"><h2>${baslik}</h2>` + (dizi.slice(0, 5).map((x, i) =>
+    `<div>${madalya[i]} ${temiz(x.ad)} <b>(${x.n})</b></div><div class="cubuk" style="width:${x.n / dizi[0].n * 100}%"></div>`
+  ).join('') || '<small>Henüz veri yok.</small>') + '</div>';
+}
+
+/* ---------- Ekran ---------- */
+function ciz() {
+  const l = liste();
+  $('gunluk').innerHTML = eglenceliMesaj();
+  $('liste').innerHTML = l.map(([id, u]) => `
+    <div class="satir ${u.alindi ? 'alindi' : ''}">
+      <button class="isaret" data-is="${temiz(id)}" aria-label="Alındı">${u.alindi ? '✓' : ''}</button>
+      <div class="bilgi"><span class="ad">${temiz(u.ad)}</span> ${u.adet ? `<b>× ${temiz(u.adet)}</b>` : ''}<small>${temiz(u.kim)} ekledi</small></div>
+      <button class="sil" data-sil="${temiz(id)}" aria-label="Sil">✕</button>
+    </div>`).join('') || '<small>Liste boş. Dolap da öyle mi? 🤔</small>';
+  const listede = new Set(l.filter(([, u]) => !u.alindi).map(([, u]) => anahtar(u.ad)));
+  $('oneriler').innerHTML = say(gecmis(), 'ad').filter(x => !listede.has(anahtar(x.ad))).slice(0, 8)
+    .map(x => `<button data-oneri="${temiz(x.ad)}">+ ${temiz(x.ad)}</button>`).join('');
+  const ay = sonGunler(30);
+  $('raporSayfa').innerHTML =
+    cubuklar('🍽️ En çok alınanlar (30 gün)', say(ay, 'ad')) +
+    cubuklar('🙋 En çok isteyen', say(ay, 'kim')) +
+    cubuklar('🛍️ En çok alan', say(ay, 'alan')) +
+    cubuklar('🏛️ Tüm zamanların efsaneleri', say(gecmis(), 'ad'));
+}
+
+let zaman;
+function bildir(yazi) {
+  $('bildirim').textContent = yazi;
+  $('bildirim').hidden = false;
+  clearTimeout(zaman);
+  zaman = setTimeout(() => $('bildirim').hidden = true, 3000);
+}
+
+/* ---------- Olaylar ---------- */
+$('ekle').onsubmit = e => {
+  e.preventDefault();
+  ekle($('urun').value, $('adet').value);
+  e.target.reset();
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const { is, sil, oneri, sayfa } = b.dataset;
+  if (is) isaretle(is);
+  if (sil) degistir({ [`liste/${sil}`]: null });
+  if (oneri) ekle(oneri);
+  if (sayfa) {
+    $('listeSayfa').hidden = sayfa !== 'liste';
+    $('raporSayfa').hidden = sayfa !== 'rapor';
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('secili', x === b));
+  }
+});
+$('temizle').onclick = () => {
+  const d = {};
+  liste().filter(([, u]) => u.alindi).forEach(([id]) => d[`liste/${id}`] = null);
+  if (Object.keys(d).length) degistir(d);
+};
+function ayarAc() {
+  $('isim').value = ayar.isim || '';
+  $('db').value = ayar.db;
+  $('kod').value = ayar.kod;
+  $('ayarlar').hidden = false;
+}
+$('ayarBtn').onclick = ayarAc;
+$('kapat').onclick = () => $('ayarlar').hidden = true;
+$('bultenKapat').onclick = () => $('bulten').hidden = true;
+$('ayarForm').onsubmit = e => {
+  e.preventDefault();
+  Object.assign(ayar, { isim: $('isim').value.trim(), db: $('db').value.trim().replace(/\/+$/, ''), kod: $('kod').value.trim() });
+  yaz('ayar', ayar);
+  history.replaceState(null, '', ayar.db ? '#' + new URLSearchParams({ db: ayar.db, kod: ayar.kod }) : location.pathname);
+  location.reload();
+};
+$('davet').onclick = async () => {
+  if (!bulut) return bildir('Önce veritabanı adresini girip Kaydet’e bas.');
+  adresiGuncelle();
+  try {
+    if (navigator.share) await navigator.share({ title: 'Aile Alışveriş Listesi', url: location.href });
+    else { await navigator.clipboard.writeText(location.href); bildir('Bağlantı kopyalandı ✅'); }
+  } catch (h) { if (h.name !== 'AbortError') prompt('Bağlantıyı kopyala:', location.href); }
+};
+window.addEventListener('hashchange', () => location.reload());
+window.addEventListener('online', gonder);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { ciz(); gunlukKontrol(); gonder(); } });
+setInterval(gonder, 10000);
+
+ciz();
+baglan();
+if (!ayar.isim) ayarAc();
+</script>
+</body>
+</html>
